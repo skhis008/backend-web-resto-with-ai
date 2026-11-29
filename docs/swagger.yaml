@@ -1,0 +1,129 @@
+basePath: /
+definitions:
+  models.Menu:
+    properties:
+      harga:
+        type: number
+      id:
+        type: integer
+      kategori:
+        description: 'Misal: Makanan, Minuman'
+        type: string
+      nama:
+        type: string
+      tersedia:
+        type: boolean
+    required:
+    - harga
+    - kategori
+    - nama
+    type: object
+host: localhost:8080
+info:
+  contact: {}
+  description: Dokumentasi REST API Manajemen Restoran dengan Gin & GORM
+  title: API Restoran
+  version: "1.0"
+paths:
+  /menu:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: Ambil semua daftar menu
+      tags:
+      - Menu
+    post:
+      consumes:
+      - application/json
+      description: Menambahkan item makanan atau minuman baru ke database
+      parameters:
+      - description: Data Menu Baru
+        in: body
+        name: menu
+        required: true
+        schema:
+          $ref: '#/definitions/models.Menu'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Tambah menu baru
+      tags:
+      - Menu
+  /menu/{id}:
+    delete:
+      description: Menghapus data menu dari database berdasarkan ID
+      parameters:
+      - description: ID Menu
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Hapus menu
+      tags:
+      - Menu
+    put:
+      consumes:
+      - application/json
+      description: Memperbarui nama, kategori, atau harga menu berdasarkan ID
+      parameters:
+      - description: ID Menu
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Data Menu yang Diperbarui
+        in: body
+        name: menu
+        required: true
+        schema:
+          $ref: '#/definitions/models.Menu'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Ubah data menu
+      tags:
+      - Menu
+swagger: "2.0"
