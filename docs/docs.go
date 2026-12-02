@@ -15,6 +15,180 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/ai/deskripsi": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "AI"
+                ],
+                "summary": "Buat deskripsi \u0026 tag rasa menu otomatis untuk Admin",
+                "parameters": [
+                    {
+                        "description": "Info menu baru",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/controllers.DeskripsiInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/ai/rekomendasi": {
+            "post": {
+                "description": "Memilihkan maksimal 3 menu dari database yang cocok dengan mood, selera, atau budget pelanggan",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "AI"
+                ],
+                "summary": "Rekomendasi menu cerdas berbasis AI",
+                "parameters": [
+                    {
+                        "description": "Preferensi pelanggan",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/controllers.RekomendasiInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/ai/upsell": {
+            "post": {
+                "description": "Menyarankan 1 menu tambahan yang cocok berdasarkan isi keranjang pelanggan saat ini",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "AI"
+                ],
+                "summary": "Saran menu pelengkap otomatis (Upselling)",
+                "parameters": [
+                    {
+                        "description": "Daftar ID menu yang sudah ada di keranjang",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/controllers.UpsellInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/meja": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Meja"
+                ],
+                "summary": "Ambil semua daftar meja",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Filter status meja (kosong / terisi)",
+                        "name": "status",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Mendaftarkan nomor meja baru dengan status awal kosong",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Meja"
+                ],
+                "summary": "Tambah meja baru",
+                "parameters": [
+                    {
+                        "description": "Data Meja Baru",
+                        "name": "meja",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/models.Meja"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/menu": {
             "get": {
                 "produces": [
@@ -24,6 +198,32 @@ const docTemplate = `{
                     "Menu"
                 ],
                 "summary": "Ambil semua daftar menu",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Cari nama menu",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter kategori",
+                        "name": "kategori",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Nomor halaman",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Jumlah data per halaman",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -166,9 +366,293 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "/pesanan": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Pesanan"
+                ],
+                "summary": "Ambil semua daftar pesanan (untuk Dapur \u0026 Kasir)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Filter status dapur (pending / dimasak / selesai)",
+                        "name": "status_pesanan",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter status bayar (belum_bayar / lunas)",
+                        "name": "status_bayar",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Memvalidasi meja kosong, menghitung total harga dari DB, dan mengubah status meja menjadi terisi",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Pesanan"
+                ],
+                "summary": "Buat pesanan baru",
+                "parameters": [
+                    {
+                        "description": "Data Pesanan Baru",
+                        "name": "pesanan",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/models.PesananInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/pesanan/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Pesanan"
+                ],
+                "summary": "Ambil detail satu pesanan / struk",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID Pesanan",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/pesanan/{id}/bayar": {
+            "patch": {
+                "description": "Mengubah status bayar menjadi lunas dan mengembalikan status meja menjadi kosong",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Pembayaran"
+                ],
+                "summary": "Pelunasan pembayaran pesanan",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID Pesanan",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/pesanan/{id}/status": {
+            "patch": {
+                "description": "Mengubah status pesanan menjadi dimasak atau selesai",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Dapur"
+                ],
+                "summary": "Update status masak dapur",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID Pesanan",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Status Baru (dimasak / selesai)",
+                        "name": "status",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/models.UpdateStatusInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
+        "controllers.DeskripsiInput": {
+            "type": "object",
+            "required": [
+                "harga",
+                "kategori",
+                "nama"
+            ],
+            "properties": {
+                "harga": {
+                    "type": "number"
+                },
+                "kategori": {
+                    "type": "string"
+                },
+                "nama": {
+                    "type": "string",
+                    "minLength": 3
+                }
+            }
+        },
+        "controllers.RekomendasiInput": {
+            "type": "object",
+            "required": [
+                "preferensi"
+            ],
+            "properties": {
+                "preferensi": {
+                    "type": "string",
+                    "minLength": 3
+                }
+            }
+        },
+        "controllers.UpsellInput": {
+            "type": "object",
+            "required": [
+                "menu_ids"
+            ],
+            "properties": {
+                "menu_ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
+        "models.ItemPesananInput": {
+            "type": "object",
+            "required": [
+                "jumlah",
+                "menu_id"
+            ],
+            "properties": {
+                "jumlah": {
+                    "type": "integer"
+                },
+                "menu_id": {
+                    "type": "integer"
+                }
+            }
+        },
+        "models.Meja": {
+            "type": "object",
+            "required": [
+                "nomor_meja"
+            ],
+            "properties": {
+                "id": {
+                    "type": "integer"
+                },
+                "nomor_meja": {
+                    "type": "string"
+                },
+                "status": {
+                    "description": "kosong / terisi",
+                    "type": "string"
+                }
+            }
+        },
         "models.Menu": {
             "type": "object",
             "required": [
@@ -194,6 +678,45 @@ const docTemplate = `{
                     "type": "boolean"
                 }
             }
+        },
+        "models.PesananInput": {
+            "type": "object",
+            "required": [
+                "items",
+                "meja_id",
+                "nama_pelanggan"
+            ],
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/models.ItemPesananInput"
+                    }
+                },
+                "meja_id": {
+                    "type": "integer"
+                },
+                "nama_pelanggan": {
+                    "type": "string",
+                    "minLength": 2
+                }
+            }
+        },
+        "models.UpdateStatusInput": {
+            "type": "object",
+            "required": [
+                "status_pesanan"
+            ],
+            "properties": {
+                "status_pesanan": {
+                    "type": "string",
+                    "enum": [
+                        "dimasak",
+                        "selesai"
+                    ]
+                }
+            }
         }
     }
 }`
@@ -204,8 +727,8 @@ var SwaggerInfo = &swag.Spec{
 	Host:             "localhost:8080",
 	BasePath:         "/",
 	Schemes:          []string{},
-	Title:            "API Restoran",
-	Description:      "Dokumentasi REST API Manajemen Restoran dengan Gin & GORM",
+	Title:            "API Restoran + SmartMenu AI",
+	Description:      "REST API Manajemen Restoran & Rekomendasi Menu AI dengan Gin, GORM, dan Gemini",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

@@ -1,5 +1,59 @@
 basePath: /
 definitions:
+  controllers.DeskripsiInput:
+    properties:
+      harga:
+        type: number
+      kategori:
+        type: string
+      nama:
+        minLength: 3
+        type: string
+    required:
+    - harga
+    - kategori
+    - nama
+    type: object
+  controllers.RekomendasiInput:
+    properties:
+      preferensi:
+        minLength: 3
+        type: string
+    required:
+    - preferensi
+    type: object
+  controllers.UpsellInput:
+    properties:
+      menu_ids:
+        items:
+          type: integer
+        minItems: 1
+        type: array
+    required:
+    - menu_ids
+    type: object
+  models.ItemPesananInput:
+    properties:
+      jumlah:
+        type: integer
+      menu_id:
+        type: integer
+    required:
+    - jumlah
+    - menu_id
+    type: object
+  models.Meja:
+    properties:
+      id:
+        type: integer
+      nomor_meja:
+        type: string
+      status:
+        description: kosong / terisi
+        type: string
+    required:
+    - nomor_meja
+    type: object
   models.Menu:
     properties:
       harga:
@@ -18,15 +72,176 @@ definitions:
     - kategori
     - nama
     type: object
+  models.PesananInput:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/models.ItemPesananInput'
+        minItems: 1
+        type: array
+      meja_id:
+        type: integer
+      nama_pelanggan:
+        minLength: 2
+        type: string
+    required:
+    - items
+    - meja_id
+    - nama_pelanggan
+    type: object
+  models.UpdateStatusInput:
+    properties:
+      status_pesanan:
+        enum:
+        - dimasak
+        - selesai
+        type: string
+    required:
+    - status_pesanan
+    type: object
 host: localhost:8080
 info:
   contact: {}
-  description: Dokumentasi REST API Manajemen Restoran dengan Gin & GORM
-  title: API Restoran
+  description: REST API Manajemen Restoran & Rekomendasi Menu AI dengan Gin, GORM,
+    dan Gemini
+  title: API Restoran + SmartMenu AI
   version: "1.0"
 paths:
+  /ai/deskripsi:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Info menu baru
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/controllers.DeskripsiInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: Buat deskripsi & tag rasa menu otomatis untuk Admin
+      tags:
+      - AI
+  /ai/rekomendasi:
+    post:
+      consumes:
+      - application/json
+      description: Memilihkan maksimal 3 menu dari database yang cocok dengan mood,
+        selera, atau budget pelanggan
+      parameters:
+      - description: Preferensi pelanggan
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/controllers.RekomendasiInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: Rekomendasi menu cerdas berbasis AI
+      tags:
+      - AI
+  /ai/upsell:
+    post:
+      consumes:
+      - application/json
+      description: Menyarankan 1 menu tambahan yang cocok berdasarkan isi keranjang
+        pelanggan saat ini
+      parameters:
+      - description: Daftar ID menu yang sudah ada di keranjang
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/controllers.UpsellInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: Saran menu pelengkap otomatis (Upselling)
+      tags:
+      - AI
+  /meja:
+    get:
+      parameters:
+      - description: Filter status meja (kosong / terisi)
+        in: query
+        name: status
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: Ambil semua daftar meja
+      tags:
+      - Meja
+    post:
+      consumes:
+      - application/json
+      description: Mendaftarkan nomor meja baru dengan status awal kosong
+      parameters:
+      - description: Data Meja Baru
+        in: body
+        name: meja
+        required: true
+        schema:
+          $ref: '#/definitions/models.Meja'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Tambah meja baru
+      tags:
+      - Meja
   /menu:
     get:
+      parameters:
+      - description: Cari nama menu
+        in: query
+        name: search
+        type: string
+      - description: Filter kategori
+        in: query
+        name: kategori
+        type: string
+      - description: Nomor halaman
+        in: query
+        name: page
+        type: integer
+      - description: Jumlah data per halaman
+        in: query
+        name: limit
+        type: integer
       produces:
       - application/json
       responses:
@@ -126,4 +341,141 @@ paths:
       summary: Ubah data menu
       tags:
       - Menu
+  /pesanan:
+    get:
+      parameters:
+      - description: Filter status dapur (pending / dimasak / selesai)
+        in: query
+        name: status_pesanan
+        type: string
+      - description: Filter status bayar (belum_bayar / lunas)
+        in: query
+        name: status_bayar
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: Ambil semua daftar pesanan (untuk Dapur & Kasir)
+      tags:
+      - Pesanan
+    post:
+      consumes:
+      - application/json
+      description: Memvalidasi meja kosong, menghitung total harga dari DB, dan mengubah
+        status meja menjadi terisi
+      parameters:
+      - description: Data Pesanan Baru
+        in: body
+        name: pesanan
+        required: true
+        schema:
+          $ref: '#/definitions/models.PesananInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Buat pesanan baru
+      tags:
+      - Pesanan
+  /pesanan/{id}:
+    get:
+      parameters:
+      - description: ID Pesanan
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Ambil detail satu pesanan / struk
+      tags:
+      - Pesanan
+  /pesanan/{id}/bayar:
+    patch:
+      description: Mengubah status bayar menjadi lunas dan mengembalikan status meja
+        menjadi kosong
+      parameters:
+      - description: ID Pesanan
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Pelunasan pembayaran pesanan
+      tags:
+      - Pembayaran
+  /pesanan/{id}/status:
+    patch:
+      consumes:
+      - application/json
+      description: Mengubah status pesanan menjadi dimasak atau selesai
+      parameters:
+      - description: ID Pesanan
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Status Baru (dimasak / selesai)
+        in: body
+        name: status
+        required: true
+        schema:
+          $ref: '#/definitions/models.UpdateStatusInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Update status masak dapur
+      tags:
+      - Dapur
 swagger: "2.0"

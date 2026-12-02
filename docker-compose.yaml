@@ -1,0 +1,17 @@
+services:
+  backend-resto:
+    build: .
+    container_name: backend-web-resto-ai
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    environment:
+      - DB_PATH=/app/data/resto.db
+      - GIN_MODE=release
+    volumes:
+      - resto_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  resto_data:
