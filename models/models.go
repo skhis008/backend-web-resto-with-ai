@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
 
 // 1. Tabel Menu Makanan & Minuman
 type Menu struct {
@@ -9,6 +13,7 @@ type Menu struct {
 	Kategori string  `gorm:"type:varchar(50)" json:"kategori" binding:"required"` // Misal: Makanan, Minuman
 	Harga    float64 `gorm:"not null" json:"harga" binding:"required"`
 	Tersedia bool    `gorm:"default:true" json:"tersedia"`
+	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
 // 2. Tabel Meja Restoran

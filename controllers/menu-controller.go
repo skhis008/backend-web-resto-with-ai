@@ -207,11 +207,24 @@ func HapusMenu(db *gorm.DB) gin.HandlerFunc {
 	return  func(ctx *gin.Context) {
 		id := ctx.Param("id")
 
-		result := db.Delete(&models.Menu{}, id)
-		
-		if result.RowsAffected == 0 {
-			ctx.JSON(http.StatusNotFound, gin.H{"pesan": "Menu tidak ditemukan"})
-			return 
+		var menu models.Menu
+
+		if err := db.First(&menu, id).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				ctx.JSON(http.StatusNotFound, gin.H{"pesan": "Menu tidak ditemukan"})
+				return
+			}
+			ctx.JSON(http.StatusInternalServerError, gin.H{
+				"pesan": "gagal mencari menu",
+			})
+			return
 		}
+
+		if err := db.Delete(&menu).Error; err != nil {
+			ctx.JSON(http.StatusInternalServerError, gin.H{"pesan": "Gagal menghapus menu"})
+			return
+		}
+
+		ctx.JSON(http.StatusOK, gin.H{"pesan": "Menu berhasil dihapus"})
 	}
 }
