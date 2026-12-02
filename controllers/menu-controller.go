@@ -3,6 +3,7 @@ package controllers
 import (
 	"backend-gin/models"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -42,20 +43,59 @@ func GetMenu(db *gorm.DB) gin.HandlerFunc {
 // @Router       /menu [post]
 func TambahMenu(db *gorm.DB) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
-		var menuBaru models.Menu
+		var input models.Menu
 
-		if err := ctx.ShouldBindJSON(&menuBaru); err != nil {
-			ctx.JSON(http.StatusBadRequest, gin.H{"pesan": err.Error()})
-			return 
+		if err := ctx.ShouldBindJSON(&input); err != nil {
+			ctx.JSON(http.StatusBadRequest, gin.H{
+				"pesan": "JSON tidak valid",
+			})
+			return
 		}
 
-		if err := db.Create(&menuBaru).Error; err != nil {
-			ctx.JSON(http.StatusInternalServerError, gin.H{"pesan": "gagal menyimpan data"})
+		input.Nama = strings.TrimSpace(input.Nama)
+
+		if len(input.Nama) < 3 {
+			ctx.JSON(http.StatusBadRequest, gin.H{
+				"pesan": "Nama minimal 3 huruf",
+			})
+			return
+		}
+
+		if input.Harga <= 0 {
+			ctx.JSON(http.StatusBadRequest, gin.H{
+				"pesan": "Harga harus lebih dari 0",
+			})
+			return
+		}
+
+		var menu models.Menu
+
+		err := db.Where("nama = ?", input.Nama).First(&menu).Error
+
+		if err == nil {
+			ctx.JSON(http.StatusConflict, gin.H{
+				"pesan": "Menu sudah terdaftar",
+			})
+			return
+		}
+
+		menu = models.Menu{
+			Nama:     input.Nama,
+			Kategori: input.Kategori,
+			Harga:    input.Harga,
+			Tersedia: true,
+		}
+
+		if err := db.Create(&menu).Error; err != nil {
+			ctx.JSON(http.StatusInternalServerError, gin.H{
+				"pesan": "Gagal menyimpan menu",
+			})
+			return
 		}
 
 		ctx.JSON(http.StatusCreated, gin.H{
-			"pesan": "data berhasil dibuat",
-			"data": menuBaru,
+			"pesan": "Menu berhasil ditambahkan",
+			"data":  menu,
 		})
 	}
 }
