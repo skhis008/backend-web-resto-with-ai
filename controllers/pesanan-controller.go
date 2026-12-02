@@ -1,0 +1,284 @@
+package controllers
+
+import (
+	"backend-gin/models"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+// GetPesanan godoc
+// @Summary      Ambil semua daftar pesanan (untuk Dapur & Kasir)
+// @Tags         Pesanan
+// @Produce      json
+// @Param        status_pesanan  query     string  false  "Filter status dapur (pending / dimasak / selesai)"
+// @Param        status_bayar    query     string  false  "Filter status bayar (belum_bayar / lunas)"
+// @Success      200             {object}  map[string]interface{}
+// @Router       /pesanan [get]
+func GetPesanan(db *gorm.DB) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		var daftarPesanan []models.Pesanan
+
+		statusPesanan := strings.ToLower(strings.TrimSpace(ctx.Query("status_pesanan")))
+		statusBayar := strings.ToLower(strings.TrimSpace(ctx.Query("status_bayar")))
+
+		query := db.Preload("Meja").Preload("Items.Menu")
+
+		if statusPesanan != "" {
+			query = query.Where("status_pesanan = ?", statusPesanan)
+		}
+		if statusBayar != "" {
+			query = query.Where("status_bayar = ?", statusBayar)
+		}
+
+		if err := query.Order("id DESC").Find(&daftarPesanan).Error; err != nil {
+			ctx.JSON(http.StatusInternalServerError, gin.H{"pesan": "Gagal mengambil data pesanan"})
+			return
+		}
+
+		ctx.JSON(http.StatusOK, gin.H{
+			"success": true,
+			"data":    daftarPesanan,
+		})
+	}
+}
+
+// GetPesananByID godoc
+// @Summary      Ambil detail satu pesanan / struk
+// @Tags         Pesanan
+// @Produce      json
+// @Param        id   path      int  true  "ID Pesanan"
+// @Success      200  {object}  map[string]interface{}
+// @Failure      404  {object}  map[string]string
+// @Router       /pesanan/{id} [get]
+func GetPesananByID(db *gorm.DB) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		id, err := strconv.Atoi(ctx.Param("id"))
+		if err != nil || id <= 0 {
+			ctx.JSON(http.StatusBadRequest, gin.H{"pesan": "ID pesanan tidak valid"})
+			return
+		}
+
+		var pesanan models.Pesanan
+		if err := db.Preload("Meja").Preload("Items.Menu").First(&pesanan, id).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				ctx.JSON(http.StatusNotFound, gin.H{"pesan": "Pesanan tidak ditemukan"})
+				return
+			}
+			ctx.JSON(http.StatusInternalServerError, gin.H{"pesan": "Gagal mengambil detail pesanan"})
+			return
+		}
+
+		ctx.JSON(http.StatusOK, gin.H{
+			"success": true,
+			"data":    pesanan,
+		})
+	}
+}
+
+// BuatPesanan godoc
+// @Summary      Buat pesanan baru
+// @Description  Memvalidasi meja kosong, menghitung total harga dari DB, dan mengubah status meja menjadi terisi
+// @Tags         Pesanan
+// @Accept       json
+// @Produce      json
+// @Param        pesanan  body      models.PesananInput  true  "Data Pesanan Baru"
+// @Success      201      {object}  map[string]interface{}
+// @Failure      400      {object}  map[string]string
+// @Router       /pesanan [post]
+func BuatPesanan(db *gorm.DB) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		var input models.PesananInput
+		if err := ctx.ShouldBindJSON(&input); err != nil {
+			ctx.JSON(http.StatusBadRequest, gin.H{"pesan": "Input pesanan tidak valid: " + err.Error()})
+			return
+		}
+
+		var pesananBaru models.Pesanan
+
+		err := db.Transaction(func(tx *gorm.DB) error {
+			// 1. Cek ketersediaan meja
+			var meja models.Meja
+			if err := tx.First(&meja, input.MejaID).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return errors.New("meja tidak ditemukan")
+				}
+				return err
+			}
+
+			if meja.Status != "kosong" {
+				return fmt.Errorf("meja %s sedang terisi", meja.NomorMeja)
+			}
+
+			var totalHarga float64
+			var detailItems []models.DetailPesanan
+
+			for _, item := range input.Items {
+				var menu models.Menu
+				if err := tx.First(&menu, item.MenuID).Error; err != nil {
+					if errors.Is(err, gorm.ErrRecordNotFound) {
+						return fmt.Errorf("menu dengan ID %d tidak ditemukan", item.MenuID)
+					}
+					return err
+				}
+
+				if !menu.Tersedia {
+					return fmt.Errorf("menu '%s' sedang habis", menu.Nama)
+				}
+
+				subtotal := menu.Harga * float64(item.Jumlah)
+				totalHarga += subtotal
+
+				detailItems = append(detailItems, models.DetailPesanan{
+					MenuID:      menu.ID,
+					Jumlah:      item.Jumlah,
+					HargaSatuan: menu.Harga,
+					Subtotal:    subtotal,
+				})
+			}
+
+			pesananBaru = models.Pesanan{
+				MejaID:        meja.ID,
+				NamaPelanggan: strings.TrimSpace(input.NamaPelanggan),
+				TotalHarga:    totalHarga,
+				StatusPesanan: "pending",
+				StatusBayar:   "belum_bayar",
+				Items:         detailItems,
+			}
+
+			if err := tx.Create(&pesananBaru).Error; err != nil {
+				return err
+			}
+
+			// 4. Update status meja menjadi terisi
+			if err := tx.Model(&meja).Update("status", "terisi").Error; err != nil {
+				return err
+			}
+
+			return nil
+		})
+
+		if err != nil {
+			ctx.JSON(http.StatusBadRequest, gin.H{"pesan": err.Error()})
+			return
+		}
+
+		db.Preload("Meja").Preload("Items.Menu").First(&pesananBaru, pesananBaru.ID)
+
+		ctx.JSON(http.StatusCreated, gin.H{
+			"pesan": "Pesanan berhasil dibuat",
+			"data":  pesananBaru,
+		})
+	}
+}
+
+// UpdateStatusPesanan godoc
+// @Summary      Update status masak dapur
+// @Description  Mengubah status pesanan menjadi dimasak atau selesai
+// @Tags         Dapur
+// @Accept       json
+// @Produce      json
+// @Param        id      path      int                       true  "ID Pesanan"
+// @Param        status  body      models.UpdateStatusInput  true  "Status Baru (dimasak / selesai)"
+// @Success      200     {object}  map[string]interface{}
+// @Failure      400     {object}  map[string]string
+// @Router       /pesanan/{id}/status [patch]
+func UpdateStatusPesanan(db *gorm.DB) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		id, err := strconv.Atoi(ctx.Param("id"))
+		if err != nil || id <= 0 {
+			ctx.JSON(http.StatusBadRequest, gin.H{"pesan": "ID pesanan tidak valid"})
+			return
+		}
+
+		var input models.UpdateStatusInput
+		if err := ctx.ShouldBindJSON(&input); err != nil {
+			ctx.JSON(http.StatusBadRequest, gin.H{"pesan": "Status harus diisi 'dimasak' atau 'selesai'"})
+			return
+		}
+
+		var pesanan models.Pesanan
+		if err := db.First(&pesanan, id).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				ctx.JSON(http.StatusNotFound, gin.H{"pesan": "Pesanan tidak ditemukan"})
+				return
+			}
+			ctx.JSON(http.StatusInternalServerError, gin.H{"pesan": "Gagal mencari pesanan"})
+			return
+		}
+
+		if err := db.Model(&pesanan).Update("status_pesanan", input.StatusPesanan).Error; err != nil {
+			ctx.JSON(http.StatusInternalServerError, gin.H{"pesan": "Gagal memperbarui status dapur"})
+			return
+		}
+
+		ctx.JSON(http.StatusOK, gin.H{
+			"pesan": "Status pesanan diperbarui menjadi " + input.StatusPesanan,
+			"data":  pesanan,
+		})
+	}
+}
+
+// BayarPesanan godoc
+// @Summary      Pelunasan pembayaran pesanan
+// @Description  Mengubah status bayar menjadi lunas dan mengembalikan status meja menjadi kosong
+// @Tags         Pembayaran
+// @Produce      json
+// @Param        id   path      int  true  "ID Pesanan"
+// @Success      200  {object}  map[string]interface{}
+// @Failure      400  {object}  map[string]string
+// @Router       /pesanan/{id}/bayar [patch]
+func BayarPesanan(db *gorm.DB) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		id, err := strconv.Atoi(ctx.Param("id"))
+		if err != nil || id <= 0 {
+			ctx.JSON(http.StatusBadRequest, gin.H{"pesan": "ID pesanan tidak valid"})
+			return
+		}
+
+		var pesanan models.Pesanan
+
+		err = db.Transaction(func(tx *gorm.DB) error {
+			if err := tx.First(&pesanan, id).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return errors.New("pesanan tidak ditemukan")
+				}
+				return err
+			}
+
+			if pesanan.StatusBayar == "lunas" {
+				return errors.New("pesanan ini sudah dibayar sebelumnya")
+			}
+
+			if err := tx.Model(&pesanan).Updates(map[string]interface{}{
+				"status_bayar":   "lunas",
+				"status_pesanan": "selesai",
+			}).Error; err != nil {
+				return err
+			}
+
+			if err := tx.Model(&models.Meja{}).Where("id = ?", pesanan.MejaID).Update("status", "kosong").Error; err != nil {
+				return err
+			}
+
+			return nil
+		})
+
+		if err != nil {
+			ctx.JSON(http.StatusBadRequest, gin.H{"pesan": err.Error()})
+			return
+		}
+
+		db.Preload("Meja").Preload("Items.Menu").First(&pesanan, pesanan.ID)
+
+		ctx.JSON(http.StatusOK, gin.H{
+			"pesan": "Pembayaran lunas, meja kini kosong kembali",
+			"data":  pesanan,
+		})
+	}
+}

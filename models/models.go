@@ -30,9 +30,11 @@ type Pesanan struct {
 	Meja          Meja            `gorm:"foreignKey:MejaID" json:"meja,omitempty"`
 	NamaPelanggan string          `gorm:"type:varchar(100)" json:"nama_pelanggan"`
 	TotalHarga    float64         `json:"total_harga"`
-	StatusBayar   string          `gorm:"type:varchar(20);default:'belum_bayar'" json:"status_bayar"` // belum_bayar / lunas
+	StatusBayar   string          `gorm:"type:varchar(20);default:'belum_bayar'" json:"status_bayar"`
+	StatusPesanan string          `gorm:"type:varchar(20);default:'pending'" json:"status_pesanan"`
 	Items         []DetailPesanan `gorm:"foreignKey:PesananID" json:"items" binding:"required"`
 	CreatedAt     time.Time       `json:"created_at"`
+	UpdatedAt     time.Time       `json:"updated_at"`
 }
 
 // 4. Tabel Rincian Item per Pesanan
@@ -42,6 +44,7 @@ type DetailPesanan struct {
 	MenuID    uint    `json:"menu_id" binding:"required"`
 	Menu      Menu    `gorm:"foreignKey:MenuID" json:"menu,omitempty"`
 	Jumlah    int     `gorm:"not null" json:"jumlah" binding:"required"`
+	HargaSatuan float64 `gorm:"not null" json:"harga_satuan"`
 	Subtotal  float64 `json:"subtotal"`
 }
 
