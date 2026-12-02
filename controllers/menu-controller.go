@@ -4,6 +4,8 @@ import (
 	"backend-gin/models"
 	"net/http"
 	"strings"
+	"strconv"
+	"errors"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -113,21 +115,82 @@ func TambahMenu(db *gorm.DB) gin.HandlerFunc {
 // @Router       /menu/{id} [put]
 func UbahMenu(db *gorm.DB) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
-		id := ctx.Param("id")
-		var menu models.Menu
+		id, err := strconv.Atoi(ctx.Param("id"))
+		if err != nil || id <= 0 {
+			ctx.JSON(http.StatusBadRequest, gin.H{
+				"pesan": "ID menu tidak valid",
+			})
+			return
+		}
 
+		var menu models.Menu
 		if err := db.First(&menu, id).Error; err != nil {
-			ctx.JSON(http.StatusNotFound, gin.H{"pesan": "menu tidak ditemukan"})
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				ctx.JSON(http.StatusNotFound, gin.H{
+					"pesan": "Menu tidak ditemukan",
+				})
+				return
+			}
+			ctx.JSON(http.StatusInternalServerError, gin.H{
+				"pesan": "Gagal mencari menu",
+			})
+			return
 		}
 
 		var input models.Menu
 		if err := ctx.ShouldBindJSON(&input); err != nil {
-			ctx.JSON(http.StatusBadRequest, gin.H{"pesan": "gagal mengubah menu"})
-			return 
+			ctx.JSON(http.StatusBadRequest, gin.H{
+				"pesan": "Input tidak valid: " + err.Error(),
+			})
+			return
 		}
 
-		db.Model(&menu).Updates(input)
-		ctx.JSON(http.StatusOK, gin.H{"pesan": "data berhasil diupdate"})
+		input.Nama = strings.TrimSpace(input.Nama)
+		input.Kategori = strings.ToLower(strings.TrimSpace(input.Kategori))
+
+		if len(input.Nama) < 3 {
+			ctx.JSON(http.StatusBadRequest, gin.H{
+				"pesan": "Nama minimal 3 huruf",
+			})
+			return
+		}
+
+		if input.Kategori == "" {
+			ctx.JSON(http.StatusBadRequest, gin.H{
+				"pesan": "Kategori wajib diisi",
+			})
+			return
+		}
+
+		if input.Harga <= 0 {
+			ctx.JSON(http.StatusBadRequest, gin.H{
+				"pesan": "Harga harus lebih dari 0",
+			})
+			return
+		}
+
+		if err := db.Model(&menu).Updates(map[string]interface{}{
+			"nama":     input.Nama,
+			"kategori": input.Kategori,
+			"harga":    input.Harga,
+			"tersedia": input.Tersedia,
+		}).Error; err != nil {
+			if strings.Contains(err.Error(), "UNIQUE") {
+				ctx.JSON(http.StatusConflict, gin.H{
+					"pesan": "Nama menu sudah digunakan",
+				})
+				return
+			}
+			ctx.JSON(http.StatusInternalServerError, gin.H{
+				"pesan": "Gagal mengubah menu",
+			})
+			return
+		}
+
+		ctx.JSON(http.StatusOK, gin.H{
+			"pesan": "Menu berhasil diubah",
+			"data":  menu,
+		})
 	}
 }
 
