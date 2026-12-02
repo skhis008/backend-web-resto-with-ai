@@ -44,3 +44,18 @@ type DetailPesanan struct {
 	Jumlah    int     `gorm:"not null" json:"jumlah" binding:"required"`
 	Subtotal  float64 `json:"subtotal"`
 }
+
+type ItemPesananInput struct {
+	MenuID uint `json:"menu_id" binding:"required"`
+	Jumlah int  `json:"jumlah" binding:"required,gt=0"`
+}
+
+type PesananInput struct {
+	MejaID        uint               `json:"meja_id" binding:"required"`
+	NamaPelanggan string             `json:"nama_pelanggan" binding:"required,min=2"`
+	Items         []ItemPesananInput `json:"items" binding:"required,min=1,dive"`
+}
+
+type UpdateStatusInput struct {
+	StatusPesanan string `json:"status_pesanan" binding:"required,oneof=dimasak selesai"`
+}
