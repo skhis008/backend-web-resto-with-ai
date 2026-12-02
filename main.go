@@ -37,6 +37,15 @@ func main() {
 		meja.POST("", controllers.TambahMeja(db))
 	}
 
+	pesanan := r.Group("/pesanan")
+	{
+		pesanan.GET("", controllers.GetPesanan(db))
+		pesanan.GET("/:id", controllers.GetPesananByID(db))
+		pesanan.POST("", controllers.BuatPesanan(db))
+		pesanan.PATCH("/:id/status", controllers.UpdateStatusPesanan(db))
+		pesanan.PATCH("/:id/bayar", controllers.BayarPesanan(db))
+	}
+
 	log.Println("server berjalan normal")
 	r.Run(":8080")
 }
