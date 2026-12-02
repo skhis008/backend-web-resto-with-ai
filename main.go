@@ -3,8 +3,8 @@ package main
 import (
 	"backend-gin/config"
 	"backend-gin/controllers"
-	"log"
 	_ "backend-gin/docs"
+	"log"
 
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
@@ -29,6 +29,12 @@ func main() {
 		menu.POST("", controllers.TambahMenu(db))
 		menu.PUT("/:id", controllers.UbahMenu(db))
 		menu.DELETE("/:id", controllers.HapusMenu(db))
+	}
+
+	meja := r.Group("/meja")
+	{
+		meja.GET("", controllers.GetMeja(db))
+		meja.POST("", controllers.TambahMeja(db))
 	}
 
 	log.Println("server berjalan normal")
