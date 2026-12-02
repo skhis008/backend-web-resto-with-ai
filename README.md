@@ -1,13 +1,15 @@
-# Gin with Swagger
+# Backend Web Resto with AI
 
-A RESTful API backend for restaurant management built with **Go**, **Gin**, **GORM**, **SQLite**, and interactive API documentation powered by **Swagger UI (`swaggo`)**.
+A RESTful API backend for restaurant management and AI-powered menu recommendations built with **Go**, **Gin**, **GORM**, **SQLite**, **Google Gemini AI**, **Docker**, and interactive API documentation powered by **Swagger UI (`swaggo`)**.
 
 ## Tech Stack
 
-- **Language:** Go (Golang)
+- **Language:** Go (Golang 1.26+)
 - **Web Framework:** [Gin](https://github.com/gin-gonic/gin)
 - **ORM:** [GORM](https://gorm.io/)
 - **Database:** SQLite (`resto.db`)
+- **AI Engine:** [Google GenAI SDK (`gemini-2.5-flash`)](https://pkg.go.dev/google.golang.org/genai)
+- **Containerization:** Docker & Docker Compose (Multi-Stage Alpine Build)
 - **API Documentation:** [Swaggo](https://github.com/swaggo/swag) & [gin-swagger](https://github.com/swaggo/gin-swagger)
 
 ## Project Structure
@@ -15,52 +17,67 @@ A RESTful API backend for restaurant management built with **Go**, **Gin**, **GO
 ```text
 backend-gin/
 ├── config/
-│   └── database.go        # SQLite connection & GORM AutoMigrate
+│   └── database.go           # SQLite connection (supports DB_PATH) & GORM AutoMigrate
 ├── controllers/
-│   └── menu-controller.go # CRUD handlers with Swagger annotations
-├── docs/                  # Auto-generated Swagger documentation
+│   ├── ai-controller.go      # Gemini AI menu recommendation, upsell & description handlers
+│   ├── menu-controller.go    # CRUD handlers for Menu & Meja
+│   └── pesanan-controller.go # Order transactions, kitchen status & payment handlers
+├── docs/                     # Auto-generated Swagger documentation
 ├── models/
-│   └── models.go          # GORM data models (Menu, Meja, Pesanan, DetailPesanan)
+│   └── models.go             # GORM models (Menu, Meja, Pesanan, DetailPesanan) & DTOs
+├── .dockerignore
+├── .env.example              # Environment variable template
 ├── .gitignore
+├── docker-compose.yml        # Docker Compose service & persistent SQLite volume config
+├── Dockerfile                # Multi-stage Docker build configuration
 ├── go.mod
 ├── go.sum
-└── main.go                # Application entry point & route definitions
+└── main.go                   # Application entry point & route definitions
 ```
 
 ## Prerequisites
 
-Make sure you have the following installed on your machine:
+- **Docker & Docker Compose** *(recommended for containerized deployment)*
+- **Go** (1.26 or higher) & **GCC / C Compiler** *(for running locally without Docker)*
+- **Google Gemini API Key** (obtainable from [Google AI Studio](https://aistudio.google.com/))
 
-- **Go** (1.21 or higher)
-- **GCC / C Compiler** (required for CGO / `go-sqlite3`, e.g., `build-essential` and `libsqlite3-dev` on Debian/Ubuntu)
-- **Swag CLI** for generating Swagger docs:
-  ```bash
-  go install [github.com/swaggo/swag/cmd/swag@latest](https://github.com/swaggo/swag/cmd/swag@latest)
-  ```
+## Getting Started
 
-## Installation & Setup
+### 1. Clone & Configure Environment
 
-1. **Clone the repository:**
-   ```bash
-   git clone [https://github.com/skhis008/backend-gin.git](https://github.com/skhis008/backend-gin.git)
-   cd backend-gin
-   ```
+```bash
+git clone [https://github.com/skhis008/backend-gin.git](https://github.com/skhis008/backend-gin.git)
+cd backend-gin
+cp .env.example .env
+```
 
-2. **Install dependencies:**
-   ```bash
-   go mod tidy
-   ```
+Edit `.env` and fill in your Gemini API key:
 
-3. **Generate Swagger documentation:**
-   ```bash
-   swag init
-   ```
+```env
+GEMINI_API_KEY=your_gemini_api_key_here
+```
 
-4. **Run the server:**
-   ```bash
-   go run .
-   ```
-   The server will start on `http://localhost:8080` (or the configured port in `main.go`) and automatically create the `resto.db` SQLite database file.
+### 2. Run with Docker Compose (Recommended)
+
+Build the image and start the container in detached mode (SQLite data is persisted automatically via Docker volume `resto_data`):
+
+```bash
+docker compose up -d --build
+```
+
+Useful Docker commands:
+- View logs: `docker compose logs -f`
+- Stop container: `docker compose down`
+
+### 3. Run Locally (Without Docker)
+
+```bash
+go mod tidy
+swag init
+go run .
+```
+
+The server will start on `http://localhost:8080`.
 
 ## API Documentation (Swagger UI)
 
@@ -70,24 +87,61 @@ Once the server is running, open your browser and navigate to:
 http://localhost:8080/swagger/index.html
 ```
 
-You can interactively test all available endpoints directly from the browser.
-
 ## Available Endpoints
 
+### Master Data (Menu & Meja)
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `GET` | `/menu` | Retrieve all restaurant menu items |
+| `GET` | `/menu` | Retrieve menu items (supports `search`, `kategori`, `page`, `limit`) |
 | `POST` | `/menu` | Add a new menu item |
 | `PUT` | `/menu/:id` | Update an existing menu item by ID |
 | `DELETE` | `/menu/:id` | Delete a menu item by ID |
+| `GET` | `/meja` | Retrieve all restaurant tables (supports `status` filter) |
+| `POST` | `/meja` | Add a new restaurant table |
 
-### Sample Request Body (`POST /menu`)
+### Transactions, Kitchen & Payment
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/pesanan` | Retrieve all orders with table and item details |
+| `GET` | `/pesanan/:id` | Retrieve a single order receipt by ID |
+| `POST` | `/pesanan` | Create a new order (validates table, calculates total, marks table occupied) |
+| `PATCH` | `/pesanan/:id/status` | Update kitchen order status (`dimasak` / `selesai`) |
+| `PATCH` | `/pesanan/:id/bayar` | Process order payment (`lunas`) and free up the table (`kosong`) |
 
+### AI Assistant (SmartMenu AI)
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `POST` | `/ai/rekomendasi` | Get personalized menu recommendations based on mood, taste, or budget |
+| `POST` | `/ai/upsell` | Suggest a complementary menu item based on current cart items |
+| `POST` | `/ai/deskripsi` | Auto-generate appetizing menu descriptions and flavor tags |
+
+## Sample Request Bodies
+
+### Create Menu (`POST /menu`)
 ```json
 {
   "nama": "Nasi Padang",
   "kategori": "makanan",
-  "harga": 10000,
+  "harga": 15000,
   "tersedia": true
+}
+```
+
+### Create Order (`POST /pesanan`)
+```json
+{
+  "meja_id": 1,
+  "nama_pelanggan": "Rio",
+  "items": [
+    { "menu_id": 1, "jumlah": 2 },
+    { "menu_id": 2, "jumlah": 1 }
+  ]
+}
+```
+
+### AI Menu Recommendation (`POST /ai/rekomendasi`)
+```json
+{
+  "preferensi": "Lagi hujan dingin, mau makanan berkuah hangat, budget maksimal 35000"
 }
 ```
