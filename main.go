@@ -4,6 +4,7 @@ import (
 	"backend-gin/config"
 	"backend-gin/controllers"
 	_ "backend-gin/docs"
+	"backend-gin/middleware"
 	"log"
 
 	"github.com/gin-gonic/gin"
@@ -12,11 +13,14 @@ import (
 	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
-// @title           API Restoran + SmartMenu AI
-// @version         1.0
-// @description     REST API Manajemen Restoran & Rekomendasi Menu AI dengan Gin, GORM, dan Gemini
-// @host            localhost:8080
-// @BasePath        /
+// @title                       API Restoran + SmartMenu AI
+// @version                     1.0
+// @description                 REST API Manajemen Restoran & Rekomendasi Menu AI dengan Gin, GORM, dan Gemini
+// @host                        localhost:8080
+// @BasePath                    /
+// @securityDefinitions.apikey  BearerAuth
+// @in                          header
+// @name                        Authorization
 func main() {
 	if err := godotenv.Load(); err != nil {
 		log.Println("Peringatan: file .env tidak ditemukan, membaca dari environment system")
@@ -28,34 +32,34 @@ func main() {
 
 	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
-	menu := r.Group("/menu")
+	auth := r.Group("/auth")
 	{
-		menu.GET("", controllers.GetMenu(db))
-		menu.POST("", controllers.TambahMenu(db))
-		menu.PUT("/:id", controllers.UbahMenu(db))
-		menu.DELETE("/:id", controllers.HapusMenu(db))
+		auth.POST("/register", controllers.Register(db))
+		auth.POST("/login", controllers.Login(db))
 	}
 
-	meja := r.Group("/meja")
-	{
-		meja.GET("", controllers.GetMeja(db))
-		meja.POST("", controllers.TambahMeja(db))
-	}
-
-	pesanan := r.Group("/pesanan")
-	{
-		pesanan.GET("", controllers.GetPesanan(db))
-		pesanan.GET("/:id", controllers.GetPesananByID(db))
-		pesanan.POST("", controllers.BuatPesanan(db))
-		pesanan.PATCH("/:id/status", controllers.UpdateStatusPesanan(db))
-		pesanan.PATCH("/:id/bayar", controllers.BayarPesanan(db))
-	}
+	r.GET("/menu", controllers.GetMenu(db))
+	r.GET("/meja", controllers.GetMeja(db))
+	r.POST("/pesanan", controllers.BuatPesanan(db))
 
 	ai := r.Group("/ai")
 	{
 		ai.POST("/rekomendasi", controllers.RekomendasiMenuAI(db))
 		ai.POST("/upsell", controllers.UpsellMenuAI(db))
-		ai.POST("/deskripsi", controllers.GenerateDeskripsiAI())
+	}
+
+	protected := r.Group("/")
+	protected.Use(middleware.AuthMiddleware())
+	{
+		protected.POST("/menu", controllers.TambahMenu(db))
+		protected.PUT("/menu/:id", controllers.UbahMenu(db))
+		protected.DELETE("/menu/:id", controllers.HapusMenu(db))
+		protected.POST("/ai/deskripsi", controllers.GenerateDeskripsiAI())
+		protected.POST("/meja", controllers.TambahMeja(db))
+		protected.GET("/pesanan", controllers.GetPesanan(db))
+		protected.GET("/pesanan/:id", controllers.GetPesananByID(db))
+		protected.PATCH("/pesanan/:id/status", controllers.UpdateStatusPesanan(db))
+		protected.PATCH("/pesanan/:id/bayar", controllers.BayarPesanan(db))
 	}
 
 	log.Println("server berjalan normal di http://localhost:8080")
