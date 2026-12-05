@@ -26,6 +26,7 @@ func ConnectDB() *gorm.DB {
 		&models.Meja{},
 		&models.Pesanan{},
 		&models.DetailPesanan{},
+		&models.User{},
 	)
 	if err != nil {
 		log.Fatal("gagal auto migrate: ", err)
