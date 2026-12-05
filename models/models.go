@@ -62,3 +62,25 @@ type PesananInput struct {
 type UpdateStatusInput struct {
 	StatusPesanan string `json:"status_pesanan" binding:"required,oneof=dimasak selesai"`
 }
+
+type User struct {
+	ID        uint      `gorm:"primaryKey" json:"id"`
+	Nama      string    `gorm:"type:varchar(100);not null" json:"nama"`
+	Username  string    `gorm:"type:varchar(50);uniqueIndex;not null" json:"username"`
+	Password  string    `gorm:"not null" json:"-"`
+	Role      string    `gorm:"type:varchar(20);default:'kasir'" json:"role"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type RegisterInput struct {
+	Nama     string `json:"nama" binding:"required,min=3"`
+	Username string `json:"username" binding:"required,min=3"`
+	Password string `json:"password" binding:"required,min=6"`
+	Role     string `json:"role" binding:"omitempty,oneof=admin kasir dapur"`
+}
+
+type LoginInput struct {
+	Username string `json:"username" binding:"required"`
+	Password string `json:"password" binding:"required"`
+}

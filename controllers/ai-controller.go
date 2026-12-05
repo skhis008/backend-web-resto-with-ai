@@ -12,7 +12,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const geminiModel = "gemini-2.5-flash"
+const geminiModel = "gemini-3.5-flash-lite"
 
 type RekomendasiInput struct {
 	Preferensi string `json:"preferensi" binding:"required,min=3"`
