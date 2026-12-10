@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -155,7 +156,12 @@ func BuatPesanan(db *gorm.DB) gin.HandlerFunc {
 				return err
 			}
 
-			// 4. Update status meja menjadi terisi
+			kodeQr := fmt.Sprintf("ORD-%s-%d", time.Now().Format("20060102"), pesananBaru.ID)
+			if err := tx.Model(&pesananBaru).Update("kode_pesanan", kodeQr).Error; err != nil {
+				return err
+			}
+			pesananBaru.KodePesanan = kodeQr
+
 			if err := tx.Model(&meja).Update("status", "terisi").Error; err != nil {
 				return err
 			}
