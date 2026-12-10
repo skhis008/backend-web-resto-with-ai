@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	qrcode "github.com/skip2/go-qrcode"
 	"gorm.io/gorm"
 )
 
@@ -285,6 +287,104 @@ func BayarPesanan(db *gorm.DB) gin.HandlerFunc {
 		ctx.JSON(http.StatusOK, gin.H{
 			"pesan": "Pembayaran lunas, meja kini kosong kembali",
 			"data":  pesanan,
+		})
+	}
+}
+
+// GenerateQRMeja godoc
+// @Summary      Generate gambar QR Code untuk meja restoran
+// @Description  Menghasilkan gambar PNG QR Code berisi link pemesanan dengan parameter meja_id
+// @Tags         Meja
+// @Produce      image/png
+// @Param        id   path      int  true  "ID Meja"
+// @Success      200  {file}    binary
+// @Router       /meja/{id}/qr [get]
+func GenerateQRMeja(db *gorm.DB) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		id, err := strconv.Atoi(ctx.Param("id"))
+		if err != nil || id <= 0 {
+			ctx.JSON(http.StatusBadRequest, gin.H{"pesan": "ID tidak valid"})
+			return
+		}
+
+		var meja models.Meja
+		if err := db.First(&meja, id).Error; err != nil {
+			ctx.JSON(http.StatusNotFound, gin.H{"pesan": "Nomor meja tidak ditemukan"})
+			return
+		}
+
+		URL_Frontend := os.Getenv("URL_FRONTEND")
+		if URL_Frontend == "" {
+			URL_Frontend = "http://localhost:5173"
+		}
+		qrContent := fmt.Sprintf("%s/order?meja_id=%d&nomor_meja=%s", URL_Frontend, meja.ID, meja.NomorMeja)
+
+		pngBytes, err := qrcode.Encode(qrContent, qrcode.Medium, 256)
+		if err != nil {
+			ctx.JSON(http.StatusInternalServerError, gin.H{"pesan": "Gagal membuat qr code"})
+			return
+		}
+
+		ctx.Data(http.StatusOK, "image/png", pngBytes)
+	}
+}
+
+// GenerateQRPesanan godoc
+// @Summary      Generate gambar QR Code untuk nomor pesanan
+// @Description  Menghasilkan gambar PNG QR Code berisi kode pesanan untuk ditunjukkan ke kasir atau tracking
+// @Tags         Pesanan
+// @Produce      image/png
+// @Param        id   path      int  true  "ID Pesanan"
+// @Success      200  {file}    binary
+// @Router       /pesanan/{id}/qr [get]
+func GenerateQRPesanan(db *gorm.DB) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		id, err := strconv.Atoi(ctx.Param("id"))
+		if err != nil || id <= 0 {
+			ctx.JSON(http.StatusBadRequest, gin.H{"pesan": "ID pesanan tidak valid"})
+			return
+		}
+
+		var pesanan models.Pesanan
+		if err := db.First(&pesanan, id).Error; err != nil {
+			ctx.JSON(http.StatusNotFound, gin.H{"pesan": "Pesanan tidak ditemukan"})
+			return
+		}
+
+		pngBytes, err := qrcode.Encode(pesanan.KodePesanan, qrcode.Medium, 256)
+		if err != nil {
+			ctx.JSON(http.StatusInternalServerError, gin.H{"pesan": "Gagal membuat qr code pesanan"})
+			return
+		}
+
+		ctx.Data(http.StatusOK, "image/png", pngBytes)
+	}
+}
+
+// TrackPesananByKode godoc
+// @Summary      Cek status pesanan berdasarkan kode pesanan (hasil scan QR)
+// @Tags         Pesanan
+// @Produce      json
+// @Param        kode  path      string  true  "Kode Pesanan (contoh: ORD-20261211-1)"
+// @Success      200   {object}  map[string]interface{}
+// @Router       /pesanan/track/{kode} [get]
+func TrackPesananDenganKode(db *gorm.DB) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		kode := strings.ToUpper(strings.TrimSpace(ctx.Param("kode")))
+
+		var pesanan models.Pesanan
+		if err := db.Preload("Meja").Preload("items.menu").Where("kode_pesanan = ?", kode).First(&pesanan).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				ctx.JSON(http.StatusNotFound, gin.H{"pesan": "Nomor pesanan tidak ditemukan"})
+				return
+			}
+			ctx.JSON(http.StatusInternalServerError, gin.H{"pesan": "Gagal mencari pesanan"})
+			return
+		}
+
+		ctx.JSON(http.StatusOK, gin.H{
+			"succes": true,
+			"data":   pesanan,
 		})
 	}
 }
