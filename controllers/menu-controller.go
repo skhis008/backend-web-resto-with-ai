@@ -286,11 +286,11 @@ func GetMeja(db *gorm.DB) gin.HandlerFunc {
 // @Summary      Tambah meja baru
 // @Description  Mendaftarkan nomor meja baru dengan status awal kosong
 // @Tags         Meja
+// @Security     BearerAuth
 // @Accept       json
 // @Produce      json
 // @Param        meja  body      models.Meja  true  "Data Meja Baru"
 // @Success      201   {object}  map[string]interface{}
-// @Failure      400   {object}  map[string]string
 // @Router       /meja [post]
 func TambahMeja(db *gorm.DB) gin.HandlerFunc {
 	return func(ctx *gin.Context) {

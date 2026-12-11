@@ -119,6 +119,74 @@ const docTemplate = `{
                 }
             }
         },
+        "/auth/login": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Login staf / admin untuk mendapatkan JWT Token",
+                "parameters": [
+                    {
+                        "description": "Username dan Password",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/models.LoginInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/register": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Daftarkan akun staf / admin baru",
+                "parameters": [
+                    {
+                        "description": "Data Akun Baru",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/models.RegisterInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
         "/meja": {
             "get": {
                 "produces": [
@@ -147,6 +215,11 @@ const docTemplate = `{
                 }
             },
             "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "description": "Mendaftarkan nomor meja baru dengan status awal kosong",
                 "consumes": [
                     "application/json"
@@ -176,14 +249,34 @@ const docTemplate = `{
                             "type": "object",
                             "additionalProperties": true
                         }
-                    },
-                    "400": {
-                        "description": "Bad Request",
+                    }
+                }
+            }
+        },
+        "/meja/{id}/qr": {
+            "get": {
+                "description": "Menghasilkan gambar PNG QR Code berisi link pemesanan dengan parameter meja_id",
+                "produces": [
+                    "image/png"
+                ],
+                "tags": [
+                    "Meja"
+                ],
+                "summary": "Generate gambar QR Code untuk meja restoran",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID Meja",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "type": "file"
                         }
                     }
                 }
@@ -443,6 +536,35 @@ const docTemplate = `{
                 }
             }
         },
+        "/pesanan/track/{kode}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Pesanan"
+                ],
+                "summary": "Cek status pesanan berdasarkan kode pesanan (hasil scan QR)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Kode Pesanan (contoh: ORD-20261211-1)",
+                        "name": "kode",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
         "/pesanan/{id}": {
             "get": {
                 "produces": [
@@ -515,6 +637,35 @@ const docTemplate = `{
                             "additionalProperties": {
                                 "type": "string"
                             }
+                        }
+                    }
+                }
+            }
+        },
+        "/pesanan/{id}/qr": {
+            "get": {
+                "description": "Menghasilkan gambar PNG QR Code berisi kode pesanan untuk ditunjukkan ke kasir atau tracking",
+                "produces": [
+                    "image/png"
+                ],
+                "tags": [
+                    "Pesanan"
+                ],
+                "summary": "Generate gambar QR Code untuk nomor pesanan",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID Pesanan",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
                         }
                     }
                 }
@@ -635,6 +786,21 @@ const docTemplate = `{
                 }
             }
         },
+        "models.LoginInput": {
+            "type": "object",
+            "required": [
+                "password",
+                "username"
+            ],
+            "properties": {
+                "password": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
         "models.Meja": {
             "type": "object",
             "required": [
@@ -703,6 +869,36 @@ const docTemplate = `{
                 }
             }
         },
+        "models.RegisterInput": {
+            "type": "object",
+            "required": [
+                "nama",
+                "password",
+                "username"
+            ],
+            "properties": {
+                "nama": {
+                    "type": "string",
+                    "minLength": 3
+                },
+                "password": {
+                    "type": "string",
+                    "minLength": 6
+                },
+                "role": {
+                    "type": "string",
+                    "enum": [
+                        "admin",
+                        "kasir",
+                        "dapur"
+                    ]
+                },
+                "username": {
+                    "type": "string",
+                    "minLength": 3
+                }
+            }
+        },
         "models.UpdateStatusInput": {
             "type": "object",
             "required": [
@@ -717,6 +913,13 @@ const docTemplate = `{
                     ]
                 }
             }
+        }
+    },
+    "securityDefinitions": {
+        "BearerAuth": {
+            "type": "apiKey",
+            "name": "Authorization",
+            "in": "header"
         }
     }
 }`

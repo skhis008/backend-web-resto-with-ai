@@ -27,13 +27,13 @@ func Register(db *gorm.DB) gin.HandlerFunc {
 		var input models.RegisterInput
 		if err := ctx.ShouldBindJSON(&input); err != nil {
 			ctx.JSON(http.StatusBadRequest, gin.H{"pesan": "input tidak valid: " + err.Error()})
-			return 
+			return
 		}
 
 		hashPassword, err := bcrypt.GenerateFromPassword([]byte(input.Password), bcrypt.DefaultCost)
 		if err != nil {
 			ctx.JSON(http.StatusInternalServerError, gin.H{"pesan": "gagal mengenkripsi password"})
-			return 
+			return
 		}
 
 		role := input.Role
@@ -51,10 +51,10 @@ func Register(db *gorm.DB) gin.HandlerFunc {
 		if err := db.Create(&user).Error; err != nil {
 			if strings.Contains(err.Error(), "UNIQUE") {
 				ctx.JSON(http.StatusConflict, gin.H{"pesan": "username sudah digunakan"})
-				return 
+				return
 			}
 			ctx.JSON(http.StatusInternalServerError, gin.H{"pesan": "gagal membuat akun"})
-			return 
+			return
 		}
 
 		ctx.JSON(http.StatusCreated, gin.H{
@@ -77,7 +77,7 @@ func Login(db *gorm.DB) gin.HandlerFunc {
 		var input models.LoginInput
 		if err := ctx.ShouldBindJSON(&input); err != nil {
 			ctx.JSON(http.StatusBadRequest, gin.H{"pesan": "Username sama password wajib di isi"})
-			return 
+			return
 		}
 
 		var user models.User
@@ -85,15 +85,15 @@ func Login(db *gorm.DB) gin.HandlerFunc {
 		if err := db.Where("username = ?", username).First(&user).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				ctx.JSON(http.StatusUnauthorized, gin.H{"pesan": "Username atau Password salah"})
-				return 
+				return
 			}
 			ctx.JSON(http.StatusInternalServerError, gin.H{"pesan": "Terjadi Kesalahan Server"})
-			return 
+			return
 		}
 
 		if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(input.Password)); err != nil {
 			ctx.JSON(http.StatusUnauthorized, gin.H{"pesan": "Username atau Password salah"})
-			return 
+			return
 		}
 
 		secret := os.Getenv("JWT_SECRET")
@@ -108,11 +108,11 @@ func Login(db *gorm.DB) gin.HandlerFunc {
 			"exp": time.Now().Add(24 * time.Hour).Unix(),
 		}
 
-		token := jwt.NewWithClaims(jwt.SigningMethodES256, claims)
+		token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 		tokenString, err := token.SignedString([]byte(secret))
 		if err != nil {
-			ctx.JSON(http.StatusInternalServerError, gin.H{"pesan": "Gagal membuat token"})
-			return 
+			ctx.JSON(http.StatusInternalServerError, gin.H{"pesan": "Gagal membuat token" + err.Error()})
+			return
 		}
 
 		ctx.JSON(http.StatusOK, gin.H{

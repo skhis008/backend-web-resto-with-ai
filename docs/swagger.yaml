@@ -42,6 +42,16 @@ definitions:
     - jumlah
     - menu_id
     type: object
+  models.LoginInput:
+    properties:
+      password:
+        type: string
+      username:
+        type: string
+    required:
+    - password
+    - username
+    type: object
   models.Meja:
     properties:
       id:
@@ -88,6 +98,28 @@ definitions:
     - items
     - meja_id
     - nama_pelanggan
+    type: object
+  models.RegisterInput:
+    properties:
+      nama:
+        minLength: 3
+        type: string
+      password:
+        minLength: 6
+        type: string
+      role:
+        enum:
+        - admin
+        - kasir
+        - dapur
+        type: string
+      username:
+        minLength: 3
+        type: string
+    required:
+    - nama
+    - password
+    - username
     type: object
   models.UpdateStatusInput:
     properties:
@@ -177,6 +209,50 @@ paths:
       summary: Saran menu pelengkap otomatis (Upselling)
       tags:
       - AI
+  /auth/login:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Username dan Password
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.LoginInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: Login staf / admin untuk mendapatkan JWT Token
+      tags:
+      - Auth
+  /auth/register:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Data Akun Baru
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.RegisterInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            additionalProperties: true
+            type: object
+      summary: Daftarkan akun staf / admin baru
+      tags:
+      - Auth
   /meja:
     get:
       parameters:
@@ -214,13 +290,29 @@ paths:
           schema:
             additionalProperties: true
             type: object
-        "400":
-          description: Bad Request
-          schema:
-            additionalProperties:
-              type: string
-            type: object
+      security:
+      - BearerAuth: []
       summary: Tambah meja baru
+      tags:
+      - Meja
+  /meja/{id}/qr:
+    get:
+      description: Menghasilkan gambar PNG QR Code berisi link pemesanan dengan parameter
+        meja_id
+      parameters:
+      - description: ID Meja
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - image/png
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+      summary: Generate gambar QR Code untuk meja restoran
       tags:
       - Meja
   /menu:
@@ -444,6 +536,26 @@ paths:
       summary: Pelunasan pembayaran pesanan
       tags:
       - Pembayaran
+  /pesanan/{id}/qr:
+    get:
+      description: Menghasilkan gambar PNG QR Code berisi kode pesanan untuk ditunjukkan
+        ke kasir atau tracking
+      parameters:
+      - description: ID Pesanan
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - image/png
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+      summary: Generate gambar QR Code untuk nomor pesanan
+      tags:
+      - Pesanan
   /pesanan/{id}/status:
     patch:
       consumes:
@@ -478,4 +590,28 @@ paths:
       summary: Update status masak dapur
       tags:
       - Dapur
+  /pesanan/track/{kode}:
+    get:
+      parameters:
+      - description: 'Kode Pesanan (contoh: ORD-20261211-1)'
+        in: path
+        name: kode
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: Cek status pesanan berdasarkan kode pesanan (hasil scan QR)
+      tags:
+      - Pesanan
+securityDefinitions:
+  BearerAuth:
+    in: header
+    name: Authorization
+    type: apiKey
 swagger: "2.0"
