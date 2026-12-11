@@ -40,7 +40,10 @@ func main() {
 
 	r.GET("/menu", controllers.GetMenu(db))
 	r.GET("/meja", controllers.GetMeja(db))
+	r.GET("/meja/:id/qr", controllers.GenerateQRMeja(db))
 	r.POST("/pesanan", controllers.BuatPesanan(db))
+	r.GET("/pesanan/:id/qr", controllers.GenerateQRPesanan(db))
+	r.GET("/pesanan/track/:kode", controllers.TrackPesanan(db))
 
 	ai := r.Group("/ai")
 	{

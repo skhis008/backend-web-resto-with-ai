@@ -361,14 +361,14 @@ func GenerateQRPesanan(db *gorm.DB) gin.HandlerFunc {
 	}
 }
 
-// TrackPesananByKode godoc
+// TrackPesanan godoc
 // @Summary      Cek status pesanan berdasarkan kode pesanan (hasil scan QR)
 // @Tags         Pesanan
 // @Produce      json
 // @Param        kode  path      string  true  "Kode Pesanan (contoh: ORD-20261211-1)"
 // @Success      200   {object}  map[string]interface{}
 // @Router       /pesanan/track/{kode} [get]
-func TrackPesananDenganKode(db *gorm.DB) gin.HandlerFunc {
+func TrackPesanan(db *gorm.DB) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
 		kode := strings.ToUpper(strings.TrimSpace(ctx.Param("kode")))
 
