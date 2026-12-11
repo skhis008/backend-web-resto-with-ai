@@ -6,24 +6,21 @@ import (
 	"gorm.io/gorm"
 )
 
-// 1. Tabel Menu Makanan & Minuman
 type Menu struct {
 	ID        uint           `gorm:"primaryKey" json:"id"`
 	Nama      string         `gorm:"type:varchar(100);not null" json:"nama" binding:"required"`
-	Kategori  string         `gorm:"type:varchar(50)" json:"kategori" binding:"required"` // Misal: Makanan, Minuman
+	Kategori  string         `gorm:"type:varchar(50)" json:"kategori" binding:"required"`
 	Harga     float64        `gorm:"not null" json:"harga" binding:"required"`
 	Tersedia  bool           `gorm:"default:true" json:"tersedia"`
 	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
-// 2. Tabel Meja Restoran
 type Meja struct {
 	ID        uint   `gorm:"primaryKey" json:"id"`
 	NomorMeja string `gorm:"type:varchar(10);unique;not null" json:"nomor_meja" binding:"required"`
-	Status    string `gorm:"type:varchar(20);default:'kosong'" json:"status"` // kosong / terisi
+	Status    string `gorm:"type:varchar(20);default:'kosong'" json:"status"`
 }
 
-// 3. Tabel Pesanan Utama (Header Transaksi)
 type Pesanan struct {
 	ID            uint            `gorm:"primaryKey" json:"id"`
 	KodePesanan   string          `gorm:"type:varchar(30);uniqueIndex;not null" json:"kode_pesanan"`
@@ -38,7 +35,6 @@ type Pesanan struct {
 	UpdatedAt     time.Time       `json:"updated_at"`
 }
 
-// 4. Tabel Rincian Item per Pesanan
 type DetailPesanan struct {
 	ID          uint    `gorm:"primaryKey" json:"id"`
 	PesananID   uint    `json:"pesanan_id"`

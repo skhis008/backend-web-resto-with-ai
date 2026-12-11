@@ -2,17 +2,18 @@ package controllers
 
 import (
 	"backend-gin/models"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"google.golang.org/genai"
 	"gorm.io/gorm"
 )
-
-const geminiModel = "gemini-3.5-flash-lite"
 
 type RekomendasiInput struct {
 	Preferensi string `json:"preferensi" binding:"required,min=3"`
@@ -36,6 +37,63 @@ func getGeminiClient(ctx *gin.Context) (*genai.Client, error) {
 	return genai.NewClient(ctx.Request.Context(), &genai.ClientConfig{
 		APIKey:  apiKey,
 		Backend: genai.BackendGeminiAPI,
+	})
+}
+
+func generateWithFallback(
+	ctx context.Context,
+	client *genai.Client,
+	contents []*genai.Content,
+	config *genai.GenerateContentConfig,
+) (*genai.GenerateContentResponse, error) {
+	modelsToTry := []string{
+		"gemini-3.5-flash-lite",
+		"gemini-3.5-flash",
+		"gemini-3-flash-preview",
+	}
+
+	var lastErr error
+	for _, modelName := range modelsToTry {
+		for attempt := 1; attempt <= 3; attempt++ {
+			resp, err := client.Models.GenerateContent(ctx, modelName, contents, config)
+			if err == nil {
+				return resp, nil
+			}
+			lastErr = err
+
+			errMsg := err.Error()
+			isRetryable := strings.Contains(errMsg, "503") ||
+				strings.Contains(errMsg, "UNAVAILABLE") ||
+				strings.Contains(errMsg, "429") ||
+				strings.Contains(errMsg, "RESOURCE_EXHAUSTED") ||
+				strings.Contains(errMsg, "404") ||
+				strings.Contains(errMsg, "NOT_FOUND")
+
+			if !isRetryable {
+				return nil, err
+			}
+
+			if strings.Contains(errMsg, "404") || strings.Contains(errMsg, "NOT_FOUND") {
+				break
+			}
+
+			time.Sleep(time.Duration(attempt) * 800 * time.Millisecond)
+		}
+	}
+
+	return nil, lastErr
+}
+
+func handleAIError(ctx *gin.Context, prefix string, err error) {
+	errMsg := err.Error()
+	if strings.Contains(errMsg, "503") || strings.Contains(errMsg, "UNAVAILABLE") {
+		ctx.JSON(http.StatusServiceUnavailable, gin.H{
+			"pesan": "Server AI sedang sibuk karena trafik tinggi, silakan coba beberapa detik lagi",
+		})
+		return
+	}
+	ctx.JSON(http.StatusInternalServerError, gin.H{
+		"pesan": prefix + ": " + errMsg,
 	})
 }
 
@@ -110,13 +168,13 @@ Daftar Menu Tersedia: %s`, input.Preferensi, string(menuJSON))
 		}
 
 		temp := float32(0.4)
-		resp, err := client.Models.GenerateContent(ctx.Request.Context(), geminiModel, genai.Text(prompt), &genai.GenerateContentConfig{
+		resp, err := generateWithFallback(ctx.Request.Context(), client, genai.Text(prompt), &genai.GenerateContentConfig{
 			ResponseMIMEType: "application/json",
 			ResponseSchema:   schema,
 			Temperature:      &temp,
 		})
 		if err != nil {
-			ctx.JSON(http.StatusInternalServerError, gin.H{"pesan": "Gagal memproses rekomendasi AI: " + err.Error()})
+			handleAIError(ctx, "Gagal memproses rekomendasi AI", err)
 			return
 		}
 
@@ -199,18 +257,21 @@ Pilih SATU menu pelengkap paling cocok (misalnya minuman segar jika baru pesan m
 		}
 
 		temp := float32(0.5)
-		resp, err := client.Models.GenerateContent(ctx.Request.Context(), geminiModel, genai.Text(prompt), &genai.GenerateContentConfig{
+		resp, err := generateWithFallback(ctx.Request.Context(), client, genai.Text(prompt), &genai.GenerateContentConfig{
 			ResponseMIMEType: "application/json",
 			ResponseSchema:   schema,
 			Temperature:      &temp,
 		})
 		if err != nil {
-			ctx.JSON(http.StatusInternalServerError, gin.H{"pesan": "Gagal memproses upsell AI: " + err.Error()})
+			handleAIError(ctx, "Gagal memproses upsell AI", err)
 			return
 		}
 
 		var hasil map[string]interface{}
-		json.Unmarshal([]byte(resp.Text()), &hasil)
+		if err := json.Unmarshal([]byte(resp.Text()), &hasil); err != nil {
+			ctx.JSON(http.StatusInternalServerError, gin.H{"pesan": "Format respons AI tidak valid"})
+			return
+		}
 
 		ctx.JSON(http.StatusOK, gin.H{
 			"success": true,
@@ -222,6 +283,7 @@ Pilih SATU menu pelengkap paling cocok (misalnya minuman segar jika baru pesan m
 // GenerateDeskripsiAI godoc
 // @Summary      Buat deskripsi & tag rasa menu otomatis untuk Admin
 // @Tags         AI
+// @Security     BearerAuth
 // @Accept       json
 // @Produce      json
 // @Param        request  body      DeskripsiInput  true  "Info menu baru"
@@ -257,18 +319,21 @@ func GenerateDeskripsiAI() gin.HandlerFunc {
 		}
 
 		temp := float32(0.7)
-		resp, err := client.Models.GenerateContent(ctx.Request.Context(), geminiModel, genai.Text(prompt), &genai.GenerateContentConfig{
+		resp, err := generateWithFallback(ctx.Request.Context(), client, genai.Text(prompt), &genai.GenerateContentConfig{
 			ResponseMIMEType: "application/json",
 			ResponseSchema:   schema,
 			Temperature:      &temp,
 		})
 		if err != nil {
-			ctx.JSON(http.StatusInternalServerError, gin.H{"pesan": "Gagal membuat deskripsi AI: " + err.Error()})
+			handleAIError(ctx, "Gagal membuat deskripsi AI", err)
 			return
 		}
 
 		var hasil map[string]interface{}
-		json.Unmarshal([]byte(resp.Text()), &hasil)
+		if err := json.Unmarshal([]byte(resp.Text()), &hasil); err != nil {
+			ctx.JSON(http.StatusInternalServerError, gin.H{"pesan": "Format respons AI tidak valid"})
+			return
+		}
 
 		ctx.JSON(http.StatusOK, gin.H{
 			"success": true,
