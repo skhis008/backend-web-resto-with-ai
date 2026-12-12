@@ -29,6 +29,171 @@ type DeskripsiInput struct {
 	Harga    float64 `json:"harga" binding:"required,gt=0"`
 }
 
+type menuRekomendasiAI struct {
+	MenuID            uint    `json:"menu_id"`
+	NamaMenu          string  `json:"nama_menu"`
+	Kategori          string  `json:"kategori"`
+	Harga             float64 `json:"harga"`
+	AlasanRekomendasi string  `json:"alasan_rekomendasi"`
+}
+
+type responsRekomendasiAI struct {
+	SapaanAI      string               `json:"sapaan_ai"`
+	Rekomendasi   []menuRekomendasiAI  `json:"rekomendasi"`
+	TotalEstimasi float64              `json:"total_estimasi"`
+}
+
+var kataMinuman = map[string]bool{
+	"minum": true, "minuman": true, "kopi": true, "teh": true, "jus": true,
+	"cendol": true, "soda": true, "latte": true, "cappuccino": true,
+	"mocktail": true, "smoothie": true, "air": true, "es": true, "gelas": true,
+	"botol": true, "dingin": true, "boba": true, "milkshake": true,
+}
+
+var kataMakanan = map[string]bool{
+	"makan": true, "makanan": true, "nasi": true, "ayam": true, "daging": true,
+	"sapi": true, "kambing": true, "ikan": true, "udang": true, "mie": true,
+	"mi": true, "bakso": true, "sate": true, "rendang": true, "goreng": true,
+	"bakar": true, "sayur": true, "gado": true, "camil": true, "camilan": true,
+	"snack": true, "dessert": true, "pencuci": true, "kue": true, "pisang": true,
+	"tahu": true, "telur": true, "pedas": true, "gurih": true, "kenyang": true,
+	"lauk": true, "porsi": true, "vegetarian": true, "vegan": true, "sarapan": true,
+	"soto": true, "sup": true, "rawon": true, "lumpia": true, "pangsit": true,
+}
+
+func kataDariTeks(teks string) map[string]bool {
+	hasil := map[string]bool{}
+	lower := strings.ToLower(teks)
+	lower = strings.ReplaceAll(lower, "-", " ")
+	for _, kata := range strings.FieldsFunc(lower, func(r rune) bool {
+		return !((r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'))
+	}) {
+		hasil[kata] = true
+	}
+	return hasil
+}
+
+func deteksiJenisMenu(preferensi string) (makanan bool, minuman bool) {
+	kata := kataDariTeks(preferensi)
+	lower := strings.ToLower(preferensi)
+
+	for k := range kataMinuman {
+		if kata[k] {
+			minuman = true
+			break
+		}
+	}
+	for k := range kataMakanan {
+		if kata[k] {
+			makanan = true
+			break
+		}
+	}
+
+	if strings.Contains(lower, "makan malam") || strings.Contains(lower, "makan siang") || strings.Contains(lower, "makan pagi") {
+		makanan = true
+	}
+	if strings.Contains(lower, "makanan dan minuman") || strings.Contains(lower, "makan minum") {
+		makanan = false
+		minuman = false
+	}
+
+	return
+}
+
+func menuAdalahMinuman(kategori string) bool {
+	return strings.Contains(strings.ToLower(kategori), "minum")
+}
+
+func saringKandidatMenu(daftar []models.Menu, preferensi string) []models.Menu {
+	makanan, minuman := deteksiJenisMenu(preferensi)
+	if !makanan && !minuman {
+		return daftar
+	}
+	if makanan && minuman {
+		return daftar
+	}
+
+	hasil := make([]models.Menu, 0, len(daftar))
+	for _, menu := range daftar {
+		isMinuman := menuAdalahMinuman(menu.Kategori)
+		if minuman && !makanan && isMinuman {
+			hasil = append(hasil, menu)
+		}
+		if makanan && !minuman && !isMinuman {
+			hasil = append(hasil, menu)
+		}
+	}
+
+	if len(hasil) == 0 {
+		return daftar
+	}
+	return hasil
+}
+
+func rapikanHasilRekomendasi(hasil *responsRekomendasiAI, kandidat []models.Menu, preferensi string) *responsRekomendasiAI {
+	if hasil == nil {
+		return nil
+	}
+
+	petaMenu := make(map[uint]models.Menu, len(kandidat))
+	for _, menu := range kandidat {
+		petaMenu[menu.ID] = menu
+	}
+
+	bersih := make([]menuRekomendasiAI, 0, 3)
+	sudahAda := map[uint]bool{}
+	for _, rekomendasi := range hasil.Rekomendasi {
+		menu, ada := petaMenu[rekomendasi.MenuID]
+		if !ada || sudahAda[menu.ID] {
+			continue
+		}
+		sudahAda[menu.ID] = true
+		alasan := strings.TrimSpace(rekomendasi.AlasanRekomendasi)
+		if alasan == "" {
+			alasan = "Pilihan dari dapur kami yang sesuai dengan permintaan Anda."
+		}
+		bersih = append(bersih, menuRekomendasiAI{
+			MenuID:            menu.ID,
+			NamaMenu:          menu.Nama,
+			Kategori:          menu.Kategori,
+			Harga:             menu.Harga,
+			AlasanRekomendasi: alasan,
+		})
+		if len(bersih) == 3 {
+			break
+		}
+	}
+
+	if len(bersih) == 0 {
+		for i, menu := range kandidat {
+			if i == 3 {
+				break
+			}
+			bersih = append(bersih, menuRekomendasiAI{
+				MenuID:            menu.ID,
+				NamaMenu:          menu.Nama,
+				Kategori:          menu.Kategori,
+				Harga:             menu.Harga,
+				AlasanRekomendasi: "Pilihan dari dapur kami yang paling sesuai dengan permintaan Anda.",
+			})
+		}
+	}
+
+	total := 0.0
+	for _, item := range bersih {
+		total += item.Harga
+	}
+
+	hasil.Rekomendasi = bersih
+	hasil.TotalEstimasi = total
+	if strings.TrimSpace(hasil.SapaanAI) == "" {
+		hasil.SapaanAI = "Ini rekomendasi yang paling sesuai dengan permintaan Anda."
+	}
+
+	return hasil
+}
+
 func getGeminiClient(ctx *gin.Context) (*genai.Client, error) {
 	apiKey := os.Getenv("GEMINI_API_KEY")
 	if apiKey == "" {
@@ -124,20 +289,28 @@ func RekomendasiMenuAI(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
+		kandidatMenu := saringKandidatMenu(menuTersedia, input.Preferensi)
+		if len(kandidatMenu) == 0 {
+			ctx.JSON(http.StatusBadRequest, gin.H{"pesan": "Tidak ada menu yang cocok dengan permintaan Anda"})
+			return
+		}
+
 		client, err := getGeminiClient(ctx)
 		if err != nil {
 			ctx.JSON(http.StatusInternalServerError, gin.H{"pesan": err.Error()})
 			return
 		}
 
-		menuJSON, _ := json.Marshal(menuTersedia)
+		menuJSON, _ := json.Marshal(kandidatMenu)
 		prompt := fmt.Sprintf(`Kamu adalah pelayan AI restoran yang ramah dan cerdas.
 Tugasmu memilihkan maksimal 3 menu terbaik HANYA dari daftar menu yang tersedia di bawah ini.
 
 Aturan ketat:
 1. DILARANG mengarang nama menu atau ID yang tidak ada di daftar.
-2. Perhatikan batasan budget, pantangan, rasa, atau suasana hati pelanggan.
-3. Hitung total_estimasi dari seluruh menu yang direkomendasikan.
+2. Hasil harus sesuai dengan permintaan pelanggan. Jika pelanggan menyebut makanan, jangan pilih minuman. Jika menyebut minuman, jangan pilih makanan.
+3. Perhatikan kategori menu. Jangan mencampur makanan dan minuman kecuali pelanggan meminta keduanya.
+4. Perhatikan batasan budget, pantangan, rasa, atau suasana hati pelanggan.
+5. Hitung total_estimasi dari seluruh menu yang direkomendasikan.
 
 Permintaan Pelanggan: "%s"
 Daftar Menu Tersedia: %s`, input.Preferensi, string(menuJSON))
@@ -178,15 +351,17 @@ Daftar Menu Tersedia: %s`, input.Preferensi, string(menuJSON))
 			return
 		}
 
-		var hasil map[string]interface{}
+		var hasil responsRekomendasiAI
 		if err := json.Unmarshal([]byte(resp.Text()), &hasil); err != nil {
 			ctx.JSON(http.StatusInternalServerError, gin.H{"pesan": "Format respons AI tidak valid"})
 			return
 		}
 
+		hasilFinal := rapikanHasilRekomendasi(&hasil, kandidatMenu, input.Preferensi)
+
 		ctx.JSON(http.StatusOK, gin.H{
 			"success": true,
-			"data":    hasil,
+			"data":    hasilFinal,
 		})
 	}
 }

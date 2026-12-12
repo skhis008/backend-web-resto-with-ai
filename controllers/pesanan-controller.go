@@ -102,20 +102,34 @@ func BuatPesanan(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
+		tipePesanan := strings.ToLower(strings.TrimSpace(input.TipePesanan))
+		if tipePesanan == "" {
+			tipePesanan = "dine_in"
+		}
+		if tipePesanan != "dine_in" && tipePesanan != "takeaway" {
+			ctx.JSON(http.StatusBadRequest, gin.H{"pesan": "Tipe pesanan harus dine_in atau takeaway"})
+			return
+		}
+
 		var pesananBaru models.Pesanan
 
 		err := db.Transaction(func(tx *gorm.DB) error {
-			// 1. Cek ketersediaan meja
+			// 1. Cek ketersediaan meja untuk dine-in
 			var meja models.Meja
-			if err := tx.First(&meja, input.MejaID).Error; err != nil {
-				if errors.Is(err, gorm.ErrRecordNotFound) {
-					return errors.New("meja tidak ditemukan")
+			if tipePesanan == "dine_in" {
+				if input.MejaID == 0 {
+					return errors.New("meja wajib dipilih untuk pesanan dine-in")
 				}
-				return err
-			}
+				if err := tx.First(&meja, input.MejaID).Error; err != nil {
+					if errors.Is(err, gorm.ErrRecordNotFound) {
+						return errors.New("meja tidak ditemukan")
+					}
+					return err
+				}
 
-			if meja.Status != "kosong" {
-				return fmt.Errorf("meja %s sedang terisi", meja.NomorMeja)
+				if meja.Status != "kosong" {
+					return fmt.Errorf("meja %s sedang terisi", meja.NomorMeja)
+				}
 			}
 
 			var totalHarga float64
@@ -146,12 +160,15 @@ func BuatPesanan(db *gorm.DB) gin.HandlerFunc {
 			}
 
 			pesananBaru = models.Pesanan{
-				MejaID:        meja.ID,
+				TipePesanan:   tipePesanan,
 				NamaPelanggan: strings.TrimSpace(input.NamaPelanggan),
 				TotalHarga:    totalHarga,
 				StatusPesanan: "pending",
 				StatusBayar:   "belum_bayar",
 				Items:         detailItems,
+			}
+			if tipePesanan == "dine_in" {
+				pesananBaru.MejaID = meja.ID
 			}
 
 			if err := tx.Create(&pesananBaru).Error; err != nil {
@@ -164,8 +181,10 @@ func BuatPesanan(db *gorm.DB) gin.HandlerFunc {
 			}
 			pesananBaru.KodePesanan = kodeQr
 
-			if err := tx.Model(&meja).Update("status", "terisi").Error; err != nil {
-				return err
+			if tipePesanan == "dine_in" {
+				if err := tx.Model(&meja).Update("status", "terisi").Error; err != nil {
+					return err
+				}
 			}
 
 			return nil
@@ -270,8 +289,10 @@ func BayarPesanan(db *gorm.DB) gin.HandlerFunc {
 				return err
 			}
 
-			if err := tx.Model(&models.Meja{}).Where("id = ?", pesanan.MejaID).Update("status", "kosong").Error; err != nil {
-				return err
+			if pesanan.MejaID > 0 {
+				if err := tx.Model(&models.Meja{}).Where("id = ?", pesanan.MejaID).Update("status", "kosong").Error; err != nil {
+					return err
+				}
 			}
 
 			return nil
@@ -284,8 +305,13 @@ func BayarPesanan(db *gorm.DB) gin.HandlerFunc {
 
 		db.Preload("Meja").Preload("Items.Menu").First(&pesanan, pesanan.ID)
 
+		pesan := "Pembayaran lunas"
+		if pesanan.MejaID > 0 {
+			pesan = "Pembayaran lunas, meja kini kosong kembali"
+		}
+
 		ctx.JSON(http.StatusOK, gin.H{
-			"pesan": "Pembayaran lunas, meja kini kosong kembali",
+			"pesan": pesan,
 			"data":  pesanan,
 		})
 	}
@@ -373,7 +399,7 @@ func TrackPesanan(db *gorm.DB) gin.HandlerFunc {
 		kode := strings.ToUpper(strings.TrimSpace(ctx.Param("kode")))
 
 		var pesanan models.Pesanan
-		if err := db.Preload("Meja").Preload("items.menu").Where("kode_pesanan = ?", kode).First(&pesanan).Error; err != nil {
+		if err := db.Preload("Meja").Preload("Items.Menu").Where("kode_pesanan = ?", kode).First(&pesanan).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				ctx.JSON(http.StatusNotFound, gin.H{"pesan": "Nomor pesanan tidak ditemukan"})
 				return
@@ -383,8 +409,8 @@ func TrackPesanan(db *gorm.DB) gin.HandlerFunc {
 		}
 
 		ctx.JSON(http.StatusOK, gin.H{
-			"succes": true,
-			"data":   pesanan,
+			"success": true,
+			"data":    pesanan,
 		})
 	}
 }

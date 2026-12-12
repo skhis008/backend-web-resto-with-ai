@@ -32,6 +32,10 @@ func ConnectDB() *gorm.DB {
 		log.Fatal("gagal auto migrate: ", err)
 	}
 
+	if err := db.Model(&models.Pesanan{}).Where("tipe_pesanan IS NULL OR tipe_pesanan = ''").Update("tipe_pesanan", "dine_in").Error; err != nil {
+		log.Println("peringatan: gagal mengisi tipe pesanan lama:", err)
+	}
+
 	log.Println("berhasil menghubungkan ke database:", dbPath)
 	return db
 }

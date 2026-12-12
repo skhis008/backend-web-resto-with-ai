@@ -24,8 +24,9 @@ type Meja struct {
 type Pesanan struct {
 	ID            uint            `gorm:"primaryKey" json:"id"`
 	KodePesanan   string          `gorm:"type:varchar(30);uniqueIndex;not null" json:"kode_pesanan"`
-	MejaID        uint            `json:"meja_id" binding:"required"`
+	MejaID        uint            `json:"meja_id"`
 	Meja          Meja            `gorm:"foreignKey:MejaID" json:"meja,omitempty"`
+	TipePesanan   string          `gorm:"type:varchar(20);default:'dine_in'" json:"tipe_pesanan"`
 	NamaPelanggan string          `gorm:"type:varchar(100)" json:"nama_pelanggan"`
 	TotalHarga    float64         `json:"total_harga"`
 	StatusBayar   string          `gorm:"type:varchar(20);default:'belum_bayar'" json:"status_bayar"`
@@ -51,7 +52,8 @@ type ItemPesananInput struct {
 }
 
 type PesananInput struct {
-	MejaID        uint               `json:"meja_id" binding:"required"`
+	MejaID        uint               `json:"meja_id"`
+	TipePesanan   string             `json:"tipe_pesanan" binding:"omitempty,oneof=dine_in takeaway"`
 	NamaPelanggan string             `json:"nama_pelanggan" binding:"required,min=2"`
 	Items         []ItemPesananInput `json:"items" binding:"required,min=1,dive"`
 }
