@@ -1,0 +1,6 @@
+.git
+.gitignore
+.env
+resto.db
+*.db
+tmp/
